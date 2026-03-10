@@ -24,17 +24,21 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public Page<User> findAllByOrg(User requester, Pageable pageable) {
-        requireOwnerOrAdmin(requester);
+        requireEditorOrAbove(requester);
         return userRepository.findByOrganization_IdAndActiveTrue(
                 requester.getOrganization().getId(), pageable);
     }
 
     @Transactional
     public User create(CreateUserRequest req, User requester) {
-        requireOwnerOrAdmin(requester);
+        requireEditorOrAbove(requester);
 
-        if (requester.getRole() == Role.ADMIN && req.role() != Role.MEMBER) {
-            throw new ForbiddenException("ADMIN só pode criar usuários MEMBER");
+        if (requester.getRole() == Role.EDITOR && req.role() != Role.VIEWER) {
+            throw new ForbiddenException("EDITOR só pode criar usuários VIEWER");
+        }
+        if (requester.getRole() == Role.ADMIN &&
+                (req.role() == Role.ADMIN || req.role() == Role.OWNER)) {
+            throw new ForbiddenException("ADMIN pode criar apenas EDITOR ou VIEWER");
         }
         if (userRepository.existsByEmail(req.email())) {
             throw new BusinessException("Email já está em uso");
@@ -47,7 +51,7 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public User findById(UUID id, User requester) {
-        requireOwnerOrAdmin(requester);
+        requireEditorOrAbove(requester);
         return userRepository.findById(id)
                 .filter(u -> u.getOrganization().getId().equals(requester.getOrganization().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado"));
@@ -60,7 +64,7 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado"));
 
         boolean isSelf = target.getId().equals(requester.getId());
-        if (!isSelf) requireOwnerOrAdmin(requester);
+        if (!isSelf) requireEditorOrAbove(requester);
 
         target.setName(req.name());
         return userRepository.save(target);
@@ -71,7 +75,6 @@ public class UserService {
         if (requester.getRole() != Role.OWNER) {
             throw new ForbiddenException("Apenas OWNER pode desativar usuários");
         }
-
         User target = userRepository.findById(id)
                 .filter(u -> u.getOrganization().getId().equals(requester.getOrganization().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado"));
@@ -79,13 +82,12 @@ public class UserService {
         if (target.getId().equals(requester.getId())) {
             throw new BusinessException("Não é possível desativar sua própria conta");
         }
-
         target.setActive(false);
         userRepository.save(target);
     }
 
-    private void requireOwnerOrAdmin(User user) {
-        if (user.getRole() == Role.MEMBER) {
+    private void requireEditorOrAbove(User user) {
+        if (user.getRole() == Role.VIEWER) {
             throw new ForbiddenException("Permissão insuficiente");
         }
     }

@@ -1,6 +1,7 @@
 package com.qualyra.backend.domain.topic;
 
 import com.qualyra.backend.domain.topic.dto.TopicRequest;
+import com.qualyra.backend.domain.user.Role;
 import com.qualyra.backend.domain.user.User;
 import com.qualyra.backend.infrastructure.exception.ForbiddenException;
 import com.qualyra.backend.infrastructure.exception.ResourceNotFoundException;
@@ -22,6 +23,7 @@ public class TopicService {
 
     @Transactional
     public Topic create(TopicRequest req, User currentUser) {
+        requireEditorOrAbove(currentUser);
         Topic topic = new Topic(currentUser.getOrganization(),
                 req.name(), req.description(), currentUser);
         return repository.save(topic);
@@ -43,6 +45,7 @@ public class TopicService {
 
     @Transactional
     public Topic update(UUID id, TopicRequest req, User currentUser) {
+        requireEditorOrAbove(currentUser);
         Topic topic = findById(id, currentUser);
         topic.setName(req.name());
         topic.setDescription(req.description());
@@ -51,11 +54,21 @@ public class TopicService {
 
     @Transactional
     public void deactivate(UUID id, User currentUser) {
-        if (currentUser.getRole().name().equals("MEMBER")) {
-            throw new ForbiddenException("Apenas ADMIN ou OWNER podem desativar tópicos");
-        }
+        requireAdminOrAbove(currentUser);
         Topic topic = findById(id, currentUser);
         topic.setActive(false);
         repository.save(topic);
+    }
+
+    private void requireEditorOrAbove(User user) {
+        if (user.getRole() == Role.VIEWER) {
+            throw new ForbiddenException("VIEWER não pode criar ou editar tópicos");
+        }
+    }
+
+    private void requireAdminOrAbove(User user) {
+        if (user.getRole() == Role.EDITOR || user.getRole() == Role.VIEWER) {
+            throw new ForbiddenException("Apenas ADMIN ou OWNER podem excluir tópicos");
+        }
     }
 }

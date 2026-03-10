@@ -4,6 +4,7 @@ import com.qualyra.backend.domain.rule.Rule;
 import com.qualyra.backend.domain.rule.RuleRepository;
 import com.qualyra.backend.domain.template.dto.TemplateRequest;
 import com.qualyra.backend.domain.template.dto.TemplateRulesRequest;
+import com.qualyra.backend.domain.user.Role;
 import com.qualyra.backend.domain.user.User;
 import com.qualyra.backend.infrastructure.exception.ForbiddenException;
 import com.qualyra.backend.infrastructure.exception.ResourceNotFoundException;
@@ -29,6 +30,7 @@ public class TemplateService {
 
     @Transactional
     public Template create(TemplateRequest req, User currentUser) {
+        requireEditorOrAbove(currentUser);
         Template template = new Template(
                 currentUser.getOrganization(), req.name(), req.description(), currentUser);
         return repository.save(template);
@@ -50,6 +52,7 @@ public class TemplateService {
 
     @Transactional
     public Template update(UUID id, TemplateRequest req, User currentUser) {
+        requireEditorOrAbove(currentUser);
         Template template = findById(id, currentUser);
         template.setName(req.name());
         template.setDescription(req.description());
@@ -58,9 +61,9 @@ public class TemplateService {
 
     @Transactional
     public Template setRules(UUID id, TemplateRulesRequest req, User currentUser) {
+        requireEditorOrAbove(currentUser);
         Template template = findById(id, currentUser);
 
-        // Valida que todas as regras são da mesma org
         Set<Rule> rules = req.ruleIds().stream()
                 .map(ruleId -> ruleRepository.findById(ruleId)
                         .filter(r -> r.getOrganization().getId()
@@ -77,11 +80,21 @@ public class TemplateService {
 
     @Transactional
     public void deactivate(UUID id, User currentUser) {
-        if (currentUser.getRole().name().equals("MEMBER")) {
-            throw new ForbiddenException("Apenas ADMIN ou OWNER podem desativar templates");
-        }
+        requireAdminOrAbove(currentUser);
         Template template = findById(id, currentUser);
         template.setActive(false);
         repository.save(template);
+    }
+
+    private void requireEditorOrAbove(User user) {
+        if (user.getRole() == Role.VIEWER) {
+            throw new ForbiddenException("VIEWER não pode criar ou editar templates");
+        }
+    }
+
+    private void requireAdminOrAbove(User user) {
+        if (user.getRole() == Role.EDITOR || user.getRole() == Role.VIEWER) {
+            throw new ForbiddenException("Apenas ADMIN ou OWNER podem excluir templates");
+        }
     }
 }

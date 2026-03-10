@@ -3,6 +3,7 @@ package com.qualyra.backend.domain.rule;
 import com.qualyra.backend.domain.rule.dto.RuleRequest;
 import com.qualyra.backend.domain.topic.Topic;
 import com.qualyra.backend.domain.topic.TopicService;
+import com.qualyra.backend.domain.user.Role;
 import com.qualyra.backend.domain.user.User;
 import com.qualyra.backend.infrastructure.exception.ForbiddenException;
 import com.qualyra.backend.infrastructure.exception.ResourceNotFoundException;
@@ -27,6 +28,7 @@ public class RuleService {
 
     @Transactional
     public Rule create(UUID topicId, RuleRequest req, User currentUser) {
+        requireEditorOrAbove(currentUser);
         Topic topic = topicService.findById(topicId, currentUser);
         Rule rule = new Rule(currentUser.getOrganization(), topic,
                 req.title(), req.description(), req.expectedResult(), currentUser);
@@ -35,7 +37,7 @@ public class RuleService {
 
     @Transactional(readOnly = true)
     public Page<Rule> findByTopic(UUID topicId, User currentUser, Pageable pageable) {
-        topicService.findById(topicId, currentUser); // valida que é da mesma org
+        topicService.findById(topicId, currentUser);
         return repository.findByTopic_IdAndActiveTrue(topicId, pageable);
     }
 
@@ -55,6 +57,7 @@ public class RuleService {
 
     @Transactional
     public Rule update(UUID id, RuleRequest req, User currentUser) {
+        requireEditorOrAbove(currentUser);
         Rule rule = findById(id, currentUser);
         rule.setTitle(req.title());
         rule.setDescription(req.description());
@@ -64,11 +67,21 @@ public class RuleService {
 
     @Transactional
     public void deactivate(UUID id, User currentUser) {
-        if (currentUser.getRole().name().equals("MEMBER")) {
-            throw new ForbiddenException("Apenas ADMIN ou OWNER podem desativar regras");
-        }
+        requireAdminOrAbove(currentUser);
         Rule rule = findById(id, currentUser);
         rule.setActive(false);
         repository.save(rule);
+    }
+
+    private void requireEditorOrAbove(User user) {
+        if (user.getRole() == Role.VIEWER) {
+            throw new ForbiddenException("VIEWER não pode criar ou editar regras");
+        }
+    }
+
+    private void requireAdminOrAbove(User user) {
+        if (user.getRole() == Role.EDITOR || user.getRole() == Role.VIEWER) {
+            throw new ForbiddenException("Apenas ADMIN ou OWNER podem excluir regras");
+        }
     }
 }
